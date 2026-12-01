@@ -22,7 +22,7 @@ resource "proxmox_virtual_environment_container" "this" {
     for_each = var.mount_points
     content {
       volume = mount_point.value.datastore_id == null ? var.datastore_id : mount_point.value.datastore_id
-      # Match Proxmox's exact-unit read-back: the provider replaces mounts on string size differences.
+      # Use the same exact units as Proxmox's read-back.
       size          = mount_point.value.size_gb % 1024 == 0 ? "${mount_point.value.size_gb / 1024}T" : "${mount_point.value.size_gb}G"
       mount_options = []
       path          = mount_point.value.path
@@ -37,7 +37,8 @@ resource "proxmox_virtual_environment_container" "this" {
   }
   lifecycle {
     # bpg/proxmox emits root-only flags on updates; the REST resource owns feature updates.
-    ignore_changes = [features]
+    # Keep existing rootfs replication settings when the provider default changes.
+    ignore_changes = [features, disk[0].replicate]
   }
   network_interface {
     name     = "eth0"
