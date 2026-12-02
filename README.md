@@ -30,7 +30,7 @@ For example, the platform inventory can be as small as:
 
 ```hcl
 module "hsp" {
-  source = "git::https://github.com/wardpieters/hsp.git//modules/hsp?ref=v1.0.2"
+  source = "git::https://github.com/wardpieters/hsp.git//modules/hsp?ref=v1.1.0"
   providers = {
     proxmox        = proxmox
     pihole         = pihole
