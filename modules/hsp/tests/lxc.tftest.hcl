@@ -143,10 +143,13 @@ run "reject_cross_type_duplicate_id" {
   }
   expect_failures = [var.guests]
 }
-run "reject_lxc_service_vpn_backend_access" {
+run "lxc_service_vpn_explicit_backend_access" {
   command = plan
   variables { connections = [{ from = "vpn", to = "files", protocol = "tcp", port = 8080 }] }
-  expect_failures = [var.connections]
+  assert {
+    condition     = contains([for r in output.policies["vpn"] : "${r.dest}:${r.proto}:${r.dport}" if r.type == "out" && r.action == "ACCEPT"], "10.77.0.6/32:tcp:8080") && contains([for r in output.policies["files"] : "${r.source}:${r.proto}:${r.dport}" if r.type == "in" && r.action == "ACCEPT"], "10.77.0.10/32:tcp:8080")
+    error_message = "An explicitly connected LXC service VPN and backend must receive paired egress and ingress rules."
+  }
 }
 run "reject_cross_type_duplicate_slot" {
   command = plan

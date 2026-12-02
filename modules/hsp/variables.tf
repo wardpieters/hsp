@@ -172,11 +172,4 @@ variable "connections" {
     contains(["tcp", "udp"], c.protocol) && c.port >= 1 && c.port <= 65535 && floor(c.port) == c.port, false)])
     error_message = "Connections require at least one declared guest, different endpoints, TCP/UDP, and an integer port from 1 to 65535. External IPv4 addresses must be outside platform_cidr; sources allow an optional /32 suffix and destinations must be bare addresses."
   }
-  validation {
-    condition = alltrue([for c in var.connections : try(
-      try(var.guests[c.from].role, null) != "service_vpn" ||
-      (c.to == var.private_proxy_name && c.protocol == "tcp" && c.port == 443) ||
-    (c.to == var.http_proxy_name && c.protocol == "tcp" && c.port == 3128), false)])
-    error_message = "The service VPN may reach only its private proxy over TCP 443 and the selected HTTP proxy over TCP 3128."
-  }
 }

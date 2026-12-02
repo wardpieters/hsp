@@ -394,33 +394,30 @@ run "reject_unknown_http_proxy" {
   variables { http_proxy_name = "missing" }
   expect_failures = [var.http_proxy_name]
 }
-run "reject_service_vpn_unselected_http_proxy" {
+run "service_vpn_explicit_connections" {
   command = plan
   variables {
     private_proxy_name = "proxy"
-    http_proxy_name    = "cloud"
     guests = {
       vpn   = { vm_id = 100, slot = 0, vnet_id = "hsp100", role = "service_vpn" }
       proxy = { vm_id = 101, slot = 1, vnet_id = "hsp101", role = "private_proxy" }
       cloud = { vm_id = 102, slot = 2, vnet_id = "hsp102" }
     }
-    connections = [{ from = "vpn", to = "proxy", protocol = "tcp", port = 3128 }]
+    connections = [
+      { from = "vpn", to = "cloud", protocol = "tcp", port = 8080 },
+      { from = "vpn", to = "172.16.10.30", protocol = "udp", port = 5353 },
+    ]
   }
-  expect_failures = [var.connections]
-}
-run "reject_service_vpn_other_http_proxy_port" {
-  command = plan
-  variables {
-    private_proxy_name = "proxy"
-    http_proxy_name    = "cloud"
-    guests = {
-      vpn   = { vm_id = 100, slot = 0, vnet_id = "hsp100", role = "service_vpn" }
-      proxy = { vm_id = 101, slot = 1, vnet_id = "hsp101", role = "private_proxy" }
-      cloud = { vm_id = 102, slot = 2, vnet_id = "hsp102" }
-    }
-    connections = [{ from = "vpn", to = "cloud", protocol = "tcp", port = 8080 }]
+  assert {
+    condition = toset([for r in output.policies["vpn"] : "${r.dest}:${r.proto}:${r.dport}" if r.type == "out" && r.action == "ACCEPT" && contains(["10.77.0.6/32", "10.77.0.10/32", "172.16.10.30/32"], coalesce(r.dest, "-"))]) == toset([
+      "10.77.0.6/32:tcp:443", "10.77.0.10/32:tcp:8080", "172.16.10.30/32:udp:5353",
+    ])
+    error_message = "The service VPN must get the automatic HTTPS proxy rule and the scoped guest and external egress rules."
   }
-  expect_failures = [var.connections]
+  assert {
+    condition     = toset([for r in output.policies["cloud"] : "${r.proto}:${r.dport}" if r.type == "in" && r.action == "ACCEPT" && r.source == "10.77.0.2/32"]) == toset(["tcp:8080"])
+    error_message = "The destination guest must receive matching ingress from the service VPN."
+  }
 }
 run "bootstrap_ssh_is_scoped_to_selected_guest" {
   command = plan
@@ -486,15 +483,6 @@ run "reject_duplicate_names" {
   }
   expect_failures = [var.guests]
 }
-run "reject_vpn_to_admin" {
-  command = plan
-  variables {
-    private_proxy_name = "proxy"
-    guests             = { vpn = { vm_id = 100, slot = 0, vnet_id = "hsp100", role = "service_vpn" }, proxy = { vm_id = 101, slot = 1, vnet_id = "hsp101", role = "private_proxy" } }
-    connections        = [{ from = "vpn", to = "proxy", protocol = "tcp", port = 22 }]
-  }
-  expect_failures = [var.connections]
-}
 run "reject_unknown_connection_destination" {
   command = plan
   variables { connections = [{ from = "cloud", to = "missing", protocol = "tcp", port = 80 }] }
@@ -513,17 +501,5 @@ run "reject_connection_ipv6_destination" {
 run "reject_connection_platform_ip_destination" {
   command = plan
   variables { connections = [{ from = "cloud", to = "10.77.0.2", protocol = "tcp", port = 443 }] }
-  expect_failures = [var.connections]
-}
-run "reject_service_vpn_external_ip" {
-  command = plan
-  variables {
-    private_proxy_name = "proxy"
-    guests = {
-      proxy = { vm_id = 100, slot = 0, vnet_id = "hsp100", role = "private_proxy" }
-      cloud = { vm_id = 101, slot = 1, vnet_id = "hsp101", role = "service_vpn" }
-    }
-    connections = [{ from = "cloud", to = "172.16.10.30", protocol = "tcp", port = 443 }]
-  }
   expect_failures = [var.connections]
 }
